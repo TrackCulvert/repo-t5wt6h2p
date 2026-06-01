@@ -1,0 +1,265 @@
+---
+title: Building Modern Web Applications with Next.js
+description: A comprehensive guide to building performant, accessible web applications using Next.js, React Server Components, and modern tooling.
+image: /images/blog/blog-post-1.jpg
+date: "2023-04-15"
+authors:
+  - shadcn
+---
+
+Modern web development has evolved rapidly over the past few years. In this post, we'll explore the key patterns and tools that make building production-ready web applications easier than ever.
+
+## Getting Started with Next.js
+
+Next.js provides a powerful foundation for building React applications. The App Router, introduced in Next.js 13, brings a new paradigm for routing, layouts, and data fetching.
+
+To create a new project, run:
+
+```bash
+npx create-next-app@latest my-app --typescript --tailwind --eslint
+cd my-app
+npm run dev
+```
+
+This scaffolds a project with TypeScript, Tailwind CSS, and ESLint preconfigured.
+
+### Project Structure
+
+A typical Next.js 13+ project follows this structure:
+
+```
+my-app/
+├── app/
+│   ├── layout.tsx
+│   ├── page.tsx
+│   └── (routes)/
+├── components/
+├── lib/
+├── public/
+└── styles/
+```
+
+The `app/` directory is the heart of the application, where each folder maps to a URL segment.
+
+### Layouts and Nested Routing
+
+Layouts let you share UI between routes. A root layout wraps the entire application:
+
+```tsx
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode
+}) {
+  return (
+    <html lang="en">
+      <body>{children}</body>
+    </html>
+  )
+}
+```
+
+Nested layouts compose automatically — child routes inherit parent layouts without re-rendering them on navigation.
+
+## Server Components and Data Fetching
+
+React Server Components (RSC) are the default in the App Router. They run on the server and send only the rendered HTML to the client.
+
+### Fetching Data in Server Components
+
+Server Components can use `async/await` directly:
+
+```tsx
+interface Post {
+  id: number
+  title: string
+  body: string
+}
+
+async function getPosts(): Promise<Post[]> {
+  const res = await fetch("https://jsonplaceholder.typicode.com/posts", {
+    next: { revalidate: 3600 },
+  })
+  return res.json()
+}
+
+export default async function PostsPage() {
+  const posts = await getPosts()
+
+  return (
+    <ul>
+      {posts.map((post) => (
+        <li key={post.id}>{post.title}</li>
+      ))}
+    </ul>
+  )
+}
+```
+
+The `next: { revalidate: 3600 }` option enables Incremental Static Regeneration — the page is statically generated and refreshed every hour.
+
+### When to Use Client Components
+
+Add the `"use client"` directive when you need:
+
+- **Interactivity**: Click handlers, form state, toggles
+- **Browser APIs**: `window`, `localStorage`, `IntersectionObserver`
+- **Hooks**: `useState`, `useEffect`, `useContext`
+
+```tsx
+"use client"
+
+import { useState } from "react"
+
+export function Counter() {
+  const [count, setCount] = useState(0)
+
+  return <button onClick={() => setCount(count + 1)}>Count: {count}</button>
+}
+```
+
+## Styling with Tailwind CSS
+
+Tailwind CSS pairs naturally with component-based architectures. Utility classes keep styles colocated with markup and eliminate context-switching.
+
+### Composing Utilities with `cn`
+
+A common pattern is a `cn` helper that merges Tailwind classes:
+
+```ts
+import { clsx, type ClassValue } from "clsx"
+import { twMerge } from "tailwind-merge"
+
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs))
+}
+```
+
+Use it to build variant-driven components:
+
+```tsx
+import { cn } from "@/lib/utils"
+
+interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: "default" | "outline" | "ghost"
+}
+
+export function Button({
+  className,
+  variant = "default",
+  ...props
+}: ButtonProps) {
+  return (
+    <button
+      className={cn(
+        "inline-flex items-center rounded-md px-4 py-2 text-sm font-medium",
+        variant === "default" && "bg-primary text-primary-foreground",
+        variant === "outline" && "border border-input bg-transparent",
+        variant === "ghost" && "hover:bg-accent hover:text-accent-foreground",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+```
+
+## Content Management with MDX
+
+MDX lets you use JSX inside Markdown, making it ideal for documentation and blog posts.
+
+### Setting Up Contentlayer
+
+Contentlayer transforms your MDX files into type-safe JSON data. Define a document type:
+
+```ts
+import { defineDocumentType, makeSource } from "contentlayer/source-files"
+
+export const Post = defineDocumentType(() => ({
+  name: "Post",
+  filePathPattern: "blog/**/*.mdx",
+  contentType: "mdx",
+  fields: {
+    title: { type: "string", required: true },
+    description: { type: "string" },
+    date: { type: "date", required: true },
+    published: { type: "boolean", default: true },
+  },
+}))
+
+export default makeSource({
+  contentDirPath: "./content",
+  documentTypes: [Post],
+})
+```
+
+### Syntax Highlighting with rehype-pretty-code
+
+Add `rehype-pretty-code` to your MDX pipeline for beautiful code blocks powered by Shiki:
+
+```ts
+import rehypePrettyCode from "rehype-pretty-code"
+
+const options = {
+  theme: "github-dark",
+  onVisitLine(node) {
+    if (node.children.length === 0) {
+      node.children = [{ type: "text", value: " " }]
+    }
+  },
+  onVisitHighlightedLine(node) {
+    node.properties.className.push("line--highlighted")
+  },
+}
+```
+
+This gives you VS Code-quality highlighting for every language Shiki supports.
+
+## Performance Optimization
+
+Performance is not an afterthought — it's a feature. Here are key strategies.
+
+### Image Optimization
+
+Next.js `Image` component handles lazy loading, responsive sizing, and format conversion automatically:
+
+```tsx
+import Image from "next/image"
+
+export function Hero() {
+  return (
+    <Image
+      src="/hero.jpg"
+      alt="Hero image"
+      width={1200}
+      height={630}
+      priority
+    />
+  )
+}
+```
+
+### Bundle Analysis
+
+Keep your JavaScript bundle lean. Use dynamic imports for heavy components:
+
+```tsx
+import dynamic from "next/dynamic"
+
+const HeavyChart = dynamic(() => import("@/components/chart"), {
+  loading: () => <p>Loading chart...</p>,
+  ssr: false,
+})
+```
+
+## Conclusion
+
+Building modern web applications is about choosing the right abstractions. Next.js, React Server Components, Tailwind CSS, and MDX provide a cohesive stack that scales from side projects to production applications.
+
+The key takeaways:
+
+- **Use Server Components by default** — only reach for `"use client"` when you need interactivity.
+- **Leverage the App Router** for layouts, loading states, and error boundaries.
+- **Style with Tailwind CSS** and compose utilities with a `cn` helper.
+- **Manage content with MDX** and Contentlayer for type-safe, statically generated pages.
+- **Optimize performance** with `next/image`, dynamic imports, and ISR.
